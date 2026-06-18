@@ -55,6 +55,34 @@ def get_extensions():
 
     force_cuda = os.getenv("FORCE_CUDA", "0") == "1"
     force_no_cuda = os.getenv("PYTORCH3D_FORCE_NO_CUDA", "0") == "1"
+
+    def _nvcc_major_matches_torch():
+        """Return True if nvcc major version matches torch's CUDA major version."""
+        import subprocess
+        if CUDA_HOME is None:
+            return False
+        try:
+            raw = subprocess.check_output(
+                [CUDA_HOME + "/bin/nvcc", "-V"], universal_newlines=True
+            )
+            tok = raw.split()
+            rel = tok[tok.index("release") + 1].split(".")[0]
+            torch_cuda = torch.version.cuda
+            if torch_cuda is None:
+                return False
+            return int(rel) == int(torch_cuda.split(".")[0])
+        except Exception:
+            return False
+
+    nvcc_matches = force_cuda or _nvcc_major_matches_torch()
+    if not nvcc_matches and torch.cuda.is_available() and CUDA_HOME is not None and not force_no_cuda:
+        warnings.warn(
+            "System nvcc major version does not match torch's CUDA version. "
+            "Building pytorch3d without CUDA extensions. "
+            "Set FORCE_CUDA=1 to override."
+        )
+        force_no_cuda = True
+
     if (
         not force_no_cuda and torch.cuda.is_available() and CUDA_HOME is not None
     ) or force_cuda:
